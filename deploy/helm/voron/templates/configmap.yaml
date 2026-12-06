@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "voron.fullname" . }}
+  labels:
+    {{- include "voron.labels" . | nindent 4 }}
+data:
+  APP_ENV: {{ .Values.app.env | quote }}
+  LOG_LEVEL: {{ .Values.app.logLevel | quote }}
+  DEMO_MODE: {{ .Values.app.demoMode | quote }}
+  DATABASE_PATH: /app/data/voron.db
+  RULES_DIR: /app/rules
+  KAFKA_BOOTSTRAP_SERVERS: {{ .Values.kafka.bootstrapServers | quote }}
+  KAFKA_TOPIC_ARTIFACTS: {{ .Values.kafka.topics.artifacts | quote }}
+  KAFKA_TOPIC_FINDINGS: {{ .Values.kafka.topics.findings | quote }}
+  KAFKA_TOPIC_DLQ: {{ .Values.kafka.topics.dlq | quote }}
+  KAFKA_GROUP_ID: {{ .Values.kafka.groupId | quote }}
+  KAFKA_CLIENT_ID: {{ .Values.kafka.clientId | quote }}
+  TLP: {{ .Values.app.tlp | quote }}
+  MAX_FRAGMENT_BYTES: {{ .Values.app.maxFragmentBytes | quote }}
+  MAX_EVIDENCE_LINES: {{ .Values.app.maxEvidenceLines | quote }}

@@ -1,0 +1,19 @@
+Voron is installed.
+
+API:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "voron.fullname" . }}-api 8080:{{ .Values.api.service.port }}
+  open http://localhost:8080/docs
+
+With the kind host mapping in this repo, NodePort {{ .Values.api.service.nodePort }}
+is also exposed on http://localhost:8081.
+
+Publish synthetic events:
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "voron.fullname" . }}-api -- \
+    python -m voron publish-demo --count 8
+
+Logs:
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "voron.fullname" . }}-analyzer -f
+
+Note: SQLite is a single-writer store. The API and analyzer intentionally share
+one ReadWriteOnce PVC on one node. For multi-node or multi-replica deployments,
+switch to the Postgres adapter.

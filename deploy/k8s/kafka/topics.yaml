@@ -1,0 +1,38 @@
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: ti-artifacts-v1
+  labels:
+    strimzi.io/cluster: voron
+spec:
+  topicName: ti.artifacts.v1
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: "604800000"
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: ti-findings-v1
+  labels:
+    strimzi.io/cluster: voron
+spec:
+  topicName: ti.findings.v1
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: "604800000"
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: ti-dlq-v1
+  labels:
+    strimzi.io/cluster: voron
+spec:
+  topicName: ti.dlq.v1
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: "604800000"

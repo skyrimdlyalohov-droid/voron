@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "voron"
+version = "0.1.0"
+description = "Event-driven, metadata-only defensive leak intelligence platform"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+  "aiokafka>=0.15,<1",
+  "fastapi>=0.165,<1",
+  "pydantic>=2.14,<3",
+  "prometheus-client>=0.26,<1",
+  "uvicorn>=0.55,<1",
+  "yara-python>=4.5,<5",
+]
+
+[project.optional-dependencies]
+dev = [
+  "httpx>=0.29,<1",
+  "pytest>=9,<10",
+  "pytest-asyncio>=1.5,<2",
+  "ruff>=0.9,<1",
+]
+
+[project.scripts]
+voron = "voron.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+voron = ["storage/migrations/*.sql"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+  "integration: requires a running Kafka broker",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

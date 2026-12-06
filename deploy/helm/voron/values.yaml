@@ -1,0 +1,76 @@
+image:
+  repository: voron
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+kafka:
+  bootstrapServers: voron-kafka-bootstrap.kafka.svc.cluster.local:9092
+  topics:
+    artifacts: ti.artifacts.v1
+    findings: ti.findings.v1
+    dlq: ti.dlq.v1
+  groupId: voron-analyzer
+  clientId: voron
+
+app:
+  env: production
+  logLevel: INFO
+  demoMode: true
+  tlp: "TLP:AMBER"
+  maxFragmentBytes: 5242880
+  maxEvidenceLines: 5
+
+persistence:
+  size: 1Gi
+  accessMode: ReadWriteOnce
+  storageClass: ""
+
+api:
+  replicas: 1
+  service:
+    type: NodePort
+    port: 80
+    nodePort: 30080
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+analyzer:
+  replicas: 1
+  metricsPort: 9100
+  resources:
+    requests:
+      cpu: 100m
+      memory: 192Mi
+    limits:
+      cpu: "1"
+      memory: 768Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+networkPolicy:
+  enabled: true
+  # Demo convenience: NodePort traffic arrives from outside the namespace.
+  # Replace with an ingress controller / allowlist in production.
+  allowExternalApi: true
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1

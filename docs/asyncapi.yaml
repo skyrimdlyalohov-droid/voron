@@ -1,0 +1,245 @@
+asyncapi: 3.0.0
+info:
+  title: Voron event API
+  version: 0.1.0
+  description: |
+    Metadata-only CloudEvents transported over Kafka. Messages never contain
+    raw fragments or unmasked PII. Evidence is masked and capped at five lines.
+  license:
+    name: MIT
+servers:
+  local:
+    host: localhost:9094
+    protocol: kafka
+    description: Local Docker Compose listener
+  compose:
+    host: kafka:29092
+    protocol: kafka
+    description: Internal Compose listener
+channels:
+  artifacts:
+    address: ti.artifacts.v1
+    messages:
+      artifactDiscovered:
+        $ref: '#/components/messages/ArtifactDiscovered'
+  findings:
+    address: ti.findings.v1
+    messages:
+      findingCreated:
+        $ref: '#/components/messages/FindingCreated'
+  dlq:
+    address: ti.dlq.v1
+    messages:
+      artifactFailed:
+        $ref: '#/components/messages/ArtifactFailed'
+operations:
+  consumeArtifacts:
+    action: receive
+    channel:
+      $ref: '#/channels/artifacts'
+    messages:
+      - $ref: '#/channels/artifacts/messages/artifactDiscovered'
+  publishFindings:
+    action: send
+    channel:
+      $ref: '#/channels/findings'
+    messages:
+      - $ref: '#/channels/findings/messages/findingCreated'
+  publishFailures:
+    action: send
+    channel:
+      $ref: '#/channels/dlq'
+    messages:
+      - $ref: '#/channels/dlq/messages/artifactFailed'
+components:
+  messages:
+    ArtifactDiscovered:
+      name: ArtifactDiscovered
+      title: Artifact discovered
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/CloudEventArtifact'
+    FindingCreated:
+      name: FindingCreated
+      title: Finding created
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/CloudEventFinding'
+    ArtifactFailed:
+      name: ArtifactFailed
+      title: Artifact analysis failed
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/CloudEventFailure'
+  schemas:
+    CloudEventArtifact:
+      type: object
+      required: [specversion, id, source, type, time, data]
+      properties:
+        specversion:
+          const: '1.0'
+        id:
+          type: string
+        source:
+          type: string
+        type:
+          const: ti.artifact.discovered.v1
+        time:
+          type: string
+          format: date-time
+        subject:
+          type: string
+          description: Artifact SHA-256
+        data:
+          $ref: '#/components/schemas/ArtifactEvent'
+    ArtifactEvent:
+      type: object
+      additionalProperties: false
+      required: [event_id, source, url, retrieved_at, kind, sha256]
+      properties:
+        event_id:
+          type: string
+        source:
+          type: string
+        url:
+          type: string
+        retrieved_at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+        sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        size:
+          type: integer
+          minimum: 0
+        tlp:
+          type: string
+          examples: [TLP:AMBER]
+        metadata:
+          type: object
+        fragment_ref:
+          type: string
+          description: demo.synthetic:<template> or a relative path under AUTHORIZED_INPUT_DIR
+    CloudEventFinding:
+      type: object
+      required: [specversion, id, source, type, time, data]
+      properties:
+        specversion:
+          const: '1.0'
+        id:
+          type: string
+        source:
+          type: string
+        type:
+          const: ti.finding.created.v1
+        time:
+          type: string
+          format: date-time
+        subject:
+          type: string
+        data:
+          $ref: '#/components/schemas/Finding'
+    Finding:
+      type: object
+      required: [finding_id, artifact_sha256, title, severity, confidence, tlp, evidence, yara_hits]
+      properties:
+        finding_id:
+          type: string
+          pattern: '^fnd_[a-f0-9]{32}$'
+        artifact_sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        title:
+          type: string
+        source:
+          type: string
+        url:
+          type: string
+        retrieved_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        severity:
+          enum: [low, medium, high, critical]
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        tlp:
+          type: string
+        evidence:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+        yara_hits:
+          type: array
+          items:
+            $ref: '#/components/schemas/YaraHit'
+        data_types:
+          type: array
+          items:
+            type: string
+        notes:
+          type: array
+          items:
+            type: string
+    YaraHit:
+      type: object
+      required: [rule, tags, severity]
+      properties:
+        rule:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        severity:
+          enum: [low, medium, high, critical]
+        string_ids:
+          type: array
+          items:
+            type: string
+        offsets:
+          type: array
+          items:
+            type: integer
+        meta:
+          type: object
+    CloudEventFailure:
+      type: object
+      required: [specversion, id, source, type, time, data]
+      properties:
+        specversion:
+          const: '1.0'
+        id:
+          type: string
+        source:
+          type: string
+        type:
+          const: ti.artifact.failed.v1
+        time:
+          type: string
+          format: date-time
+        data:
+          type: object
+          required: [error_type, error]
+          properties:
+            event_id:
+              type: string
+            source:
+              type: string
+            sha256:
+              type: string
+            error_type:
+              type: string
+            error:
+              type: string
+              maxLength: 500
+            failed_at:
+              type: string
+              format: date-time

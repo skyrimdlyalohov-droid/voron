@@ -1,0 +1,139 @@
+name: voron
+
+x-environment: &app-env
+  APP_ENV: docker
+  LOG_LEVEL: INFO
+  DEMO_MODE: "true"
+  DATABASE_PATH: /app/data/voron.db
+  RULES_DIR: /app/rules
+  KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+  KAFKA_TOPIC_ARTIFACTS: ti.artifacts.v1
+  KAFKA_TOPIC_FINDINGS: ti.findings.v1
+  KAFKA_TOPIC_DLQ: ti.dlq.v1
+  KAFKA_GROUP_ID: voron-analyzer
+  KAFKA_CLIENT_ID: voron
+  TLP: TLP:AMBER
+  MAX_FRAGMENT_BYTES: "5242880"
+  MAX_EVIDENCE_LINES: "5"
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: voron:0.1.0
+  environment:
+    <<: *app-env
+  volumes:
+    - voron-data:/app/data
+
+services:
+  kafka:
+    image: apache/kafka:4.0.0
+    hostname: kafka
+    ports:
+      - "9094:9094"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9094,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:29092 >/dev/null 2>&1",
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+
+  kafka-init:
+    image: apache/kafka:4.0.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -euo pipefail
+        for topic in ti.artifacts.v1 ti.findings.v1 ti.dlq.v1; do
+          /opt/kafka/bin/kafka-topics.sh \
+            --bootstrap-server kafka:29092 \
+            --create --if-not-exists \
+            --topic "$$topic" \
+            --partitions 3 \
+            --replication-factor 1
+        done
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --list
+
+  api:
+    <<: *app
+    command: ["python", "-m", "voron", "api"]
+    ports:
+      - "${API_HOST_PORT:-8080}:8000"
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  analyzer:
+    <<: *app
+    command: ["python", "-m", "voron", "consume"]
+    environment:
+      <<: *app-env
+      ANALYZER_METRICS_PORT: "9100"
+    expose:
+      - "9100"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9100/metrics', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+
+  demo:
+    <<: *app
+    profiles: ["demo"]
+    command: ["python", "-m", "voron", "publish-demo", "--count", "8"]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      analyzer:
+        condition: service_started
+
+volumes:
+  kafka-data:
+  voron-data:
